@@ -59,22 +59,27 @@ runs:
 
     - name: Install gtm-users
       shell: bash
-      run: go install github.com/h13/gtm-users/cmd/gtm-users@${{ github.action_ref || 'latest' }}
+      env:
+        ACTION_REF: ${{ github.action_ref || 'latest' }}
+      run: go install "github.com/h13/gtm-users/cmd/gtm-users@${ACTION_REF}"
 
     - name: Write credentials file
       if: inputs.credentials != ''
+      id: credfile
       shell: bash
       env:
         CREDENTIALS_CONTENT: ${{ inputs.credentials }}
       run: |
         CRED_FILE=$(mktemp)
         printf '%s' "$CREDENTIALS_CONTENT" > "$CRED_FILE"
-        echo "GTMUSERS_CREDENTIALS_FILE=$CRED_FILE" >> "$GITHUB_ENV"
+        # A step output instead of GITHUB_ENV: nothing else can inject into it.
+        echo "file=$CRED_FILE" >> "$GITHUB_OUTPUT"
 
     - name: Run gtm-users
       id: run
       shell: bash
       env:
+        GTMUSERS_CREDENTIALS_FILE: ${{ steps.credfile.outputs.file }}
         INPUT_COMMAND: ${{ inputs.command }}
         INPUT_CONFIG: ${{ inputs.config }}
         INPUT_FORMAT: ${{ inputs.format }}
@@ -138,6 +143,8 @@ runs:
     - name: Cleanup credentials
       if: always() && inputs.credentials != ''
       shell: bash
+      env:
+        GTMUSERS_CREDENTIALS_FILE: ${{ steps.credfile.outputs.file }}
       run: rm -f "$GTMUSERS_CREDENTIALS_FILE"
 
     - name: Comment on PR
